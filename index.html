@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MD → PDF · Algorithm Reports</title>
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,600;1,400&family=Playfair+Display:wght@700;900&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+
+<!-- marked.js for Markdown parsing -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
+<!-- highlight.js for code syntax -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" id="hljs-theme">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<!-- html2pdf -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<!-- KaTeX for math -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+
+<style>
+:root {
+  --ink: #0f0f0f;
+  --ink-light: #444;
+  --ink-faint: #888;
+  --paper: #fafaf8;
+  --accent: #c0392b;
+  --accent-dim: #e8c5c2;
+  --border: #ddd8d0;
+  --code-bg: #f4f4f0;
+  --panel-bg: #f0ede8;
+  --shadow: 0 2px 16px rgba(0,0,0,0.10);
+  --shadow-lg: 0 8px 40px rgba(0,0,0,0.16);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Source Serif 4', Georgia, serif;
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Header ── */
+header {
+  background: var(--ink);
+  color: #fff;
+  padding: 18px 32px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 3px solid var(--accent);
+}
+.logo {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.5rem;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+.logo span { color: var(--accent); }
+.subtitle {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.72rem;
+  color: #aaa;
+  border-left: 1px solid #444;
+  padding-left: 20px;
+}
+
+/* ── Layout ── */
+.workspace {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── Left pane: Editor ── */
+.editor-pane {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+
+.pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  gap: 8px;
+}
+
+.pane-label { display: flex; align-items: center; gap: 6px; }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
+
+.toolbar {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.tb-btn {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  background: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--ink-light);
+  transition: all 0.15s;
+  font-weight: 600;
+}
+.tb-btn:hover { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+.upload-btn {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  margin-left: auto;
+}
+.upload-btn:hover { background: #a93226; border-color: #a93226; }
+
+#fileInput { display: none; }
+
+#editor {
+  flex: 1;
+  padding: 20px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.82rem;
+  line-height: 1.7;
+  border: none;
+  outline: none;
+  resize: none;
+  background: #fff;
+  color: var(--ink);
+  min-height: 400px;
+}
+#editor::placeholder { color: #bbb; }
+
+/* ── Right pane: Preview ── */
+.preview-pane {
+  display: flex;
+  flex-direction: column;
+  background: #e8e4de;
+  overflow-y: auto;
+}
+
+.preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.pdf-btn {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 8px 20px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s;
+  letter-spacing: 0.04em;
+}
+.pdf-btn:hover { background: #a93226; }
+.pdf-btn:disabled { background: #ccc; cursor: not-allowed; }
+
+.style-select {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.meta-fields {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.meta-fields input {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.75rem;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  width: 130px;
+}
+.meta-fields input::placeholder { color: #bbb; }
+
+#status {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--ink-faint);
+  margin-left: auto;
+}
+
+/* ── Paper Preview ── */
+.paper-wrap {
+  padding: 32px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+#preview-paper {
+  width: 794px;   /* A4 at 96dpi */
+  min-height: 1123px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  padding: 64px 72px;
+  font-family: 'Source Serif 4', Georgia, serif;
+  font-size: 11pt;
+  line-height: 1.75;
+  color: #111;
+  position: relative;
+}
+
+/* ── Report cover area ── */
+.report-cover {
+  margin-bottom: 32px;
+  padding-bottom: 24px;
+  border-bottom: 2px solid #111;
+}
+.report-cover h1.title {
+  font-family: 'Playfair Display', serif;
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.2;
+  margin-bottom: 12px;
+}
+.report-meta {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.72rem;
+  color: #555;
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.report-meta span { white-space: nowrap; }
+
+/* ── Rendered Markdown ── */
+#preview-paper h1,#preview-paper h2,#preview-paper h3,#preview-paper h4 {
+  font-family: 'Playfair Display', serif;
+  line-height: 1.25;
+  margin-top: 28px;
+  margin-bottom: 10px;
+  color: #0f0f0f;
+}
+#preview-paper h1 { font-size: 1.7rem; border-bottom: 2px solid #111; padding-bottom: 6px; }
+#preview-paper h2 { font-size: 1.25rem; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+#preview-paper h3 { font-size: 1.05rem; }
+#preview-paper h4 { font-size: 0.95rem; font-style: italic; }
+
+#preview-paper p { margin-bottom: 12px; }
+
+#preview-paper ul, #preview-paper ol {
+  margin: 8px 0 12px 24px;
+}
+#preview-paper li { margin-bottom: 4px; }
+
+#preview-paper code {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.8em;
+  background: #f4f4f0;
+  border: 1px solid #e0e0d8;
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+#preview-paper pre {
+  background: #f8f8f5;
+  border: 1px solid #ddd;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  margin: 12px 0 16px;
+  font-size: 0.78em;
+  line-height: 1.55;
+}
+#preview-paper pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 1em;
+}
+
+#preview-paper blockquote {
+  border-left: 3px solid var(--accent);
+  margin: 12px 0;
+  padding: 8px 16px;
+  color: #555;
+  font-style: italic;
+  background: #fdf6f5;
+}
+
+#preview-paper table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 14px 0;
+  font-size: 0.88em;
+  font-family: 'IBM Plex Mono', monospace;
+}
+#preview-paper th {
+  background: #0f0f0f;
+  color: #fff;
+  padding: 8px 12px;
+  text-align: left;
+  font-weight: 600;
+}
+#preview-paper td {
+  padding: 7px 12px;
+  border-bottom: 1px solid #e0ddd8;
+}
+#preview-paper tr:nth-child(even) td { background: #f8f7f4; }
+
+#preview-paper strong { font-weight: 700; }
+#preview-paper em { font-style: italic; }
+
+#preview-paper a { color: var(--accent); text-decoration: none; border-bottom: 1px dotted var(--accent); }
+
+#preview-paper hr {
+  border: none;
+  border-top: 1px solid #ddd;
+  margin: 24px 0;
+}
+
+/* Algorithm / pseudocode block — detect via language-pseudocode or language-algo */
+.language-pseudocode, .language-algorithm {
+  font-family: 'IBM Plex Mono', monospace;
+  background: #f0ede8 !important;
+  border-left: 3px solid #0f0f0f !important;
+}
+
+/* Page footer */
+.page-footer {
+  position: absolute;
+  bottom: 32px;
+  left: 72px;
+  right: 72px;
+  display: flex;
+  justify-content: space-between;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.65rem;
+  color: #aaa;
+  border-top: 1px solid #eee;
+  padding-top: 6px;
+}
+
+/* Splash placeholder */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 600px;
+  color: #bbb;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.8rem;
+  gap: 8px;
+}
+.empty-state .big { font-size: 3rem; }
+
+@media (max-width: 1100px) {
+  .workspace { grid-template-columns: 1fr; }
+  .preview-pane { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">MD<span>→</span>PDF</div>
+  <div class="subtitle">Design &amp; Analysis of Algorithms · Report Converter</div>
+</header>
+
+<div class="workspace">
+
+  <!-- LEFT: Editor -->
+  <div class="editor-pane">
+    <div class="pane-header">
+      <div class="pane-label"><div class="dot"></div>Markdown Editor</div>
+      <span id="word-count">0 words</span>
+    </div>
+    <div class="toolbar">
+      <button class="tb-btn" onclick="ins('**','**')"><b>B</b></button>
+      <button class="tb-btn" onclick="ins('*','*')"><i>I</i></button>
+      <button class="tb-btn" onclick="ins('`','`')">` `</button>
+      <button class="tb-btn" onclick="insLine('# ')">H1</button>
+      <button class="tb-btn" onclick="insLine('## ')">H2</button>
+      <button class="tb-btn" onclick="insLine('### ')">H3</button>
+      <button class="tb-btn" onclick="insLine('- ')">List</button>
+      <button class="tb-btn" onclick="insBlock('```python\n','\n```')">Code</button>
+      <button class="tb-btn" onclick="insBlock('```pseudocode\n','\n```')">Algo</button>
+      <button class="tb-btn" onclick="insBlock('$$\n','\n$$')">∑ Math</button>
+      <button class="tb-btn" onclick="insBlock('| Col1 | Col2 |\n|------|------|\n| val  | val  |\n','')">Table</button>
+      <button class="tb-btn" onclick="insLine('> ')">Quote</button>
+      <button class="tb-btn upload-btn" onclick="document.getElementById('fileInput').click()">📂 Open .md</button>
+      <input type="file" id="fileInput" accept=".md,.txt" onchange="loadFile(event)">
+    </div>
+    <textarea id="editor" placeholder="# My Algorithm Report&#10;&#10;Write your markdown here...&#10;&#10;## Introduction&#10;&#10;Supports **bold**, *italic*, `code`, tables, math (LaTeX), and syntax-highlighted code blocks.&#10;&#10;```python&#10;def binary_search(arr, target):&#10;    lo, hi = 0, len(arr) - 1&#10;    while lo <= hi:&#10;        mid = (lo + hi) // 2&#10;        if arr[mid] == target: return mid&#10;        elif arr[mid] < target: lo = mid + 1&#10;        else: hi = mid - 1&#10;    return -1&#10;```&#10;&#10;## Complexity&#10;&#10;Time: $O(\log n)$, Space: $O(1)$"></textarea>
+  </div>
+
+  <!-- RIGHT: Preview + Export -->
+  <div class="preview-pane">
+    <div class="preview-controls">
+      <div class="meta-fields">
+        <input type="text" id="metaAuthor" placeholder="Your name" title="Author">
+        <input type="text" id="metaCourse" placeholder="Course / assignment" title="Course">
+        <input type="text" id="metaDate" placeholder="Date" title="Date">
+      </div>
+      <select class="style-select" id="styleSelect" onchange="applyStyle()">
+        <option value="classic">Style: Classic</option>
+        <option value="modern">Style: Modern</option>
+        <option value="compact">Style: Compact</option>
+      </select>
+      <button class="pdf-btn" onclick="exportPDF()" id="exportBtn">⬇ Export PDF</button>
+      <span id="status">Ready</span>
+    </div>
+    <div class="paper-wrap">
+      <div id="preview-paper">
+        <div class="empty-state" id="emptyState">
+          <span class="big">📄</span>
+          <span>Start typing to see your report preview</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Configure marked ──
+marked.setOptions({
+  highlight: (code, lang) => {
+    if (lang && hljs.getLanguage(lang)) {
+      return hljs.highlight(code, { language: lang }).value;
+    }
+    return hljs.highlightAuto(code).value;
+  },
+  breaks: true,
+  gfm: true
+});
+
+const editor = document.getElementById('editor');
+const paper  = document.getElementById('preview-paper');
+
+// ── Debounced render ──
+let renderTimer;
+editor.addEventListener('input', () => {
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(render, 220);
+  updateWordCount();
+});
+
+function updateWordCount() {
+  const words = editor.value.trim().split(/\s+/).filter(Boolean).length;
+  document.getElementById('word-count').textContent = words + ' words';
+}
+
+function render() {
+  const md = editor.value.trim();
+  if (!md) {
+    paper.innerHTML = `<div class="empty-state" id="emptyState">
+      <span class="big">📄</span><span>Start typing to see your report preview</span></div>`;
+    return;
+  }
+
+  const author = document.getElementById('metaAuthor').value;
+  const course = document.getElementById('metaCourse').value;
+  const date   = document.getElementById('metaDate').value || new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+
+  // Extract first H1 as title for cover
+  let title = '';
+  const titleMatch = md.match(/^#\s+(.+)$/m);
+  if (titleMatch) title = titleMatch[1];
+
+  // Build cover if we have metadata
+  let cover = '';
+  if (author || course || title) {
+    cover = `<div class="report-cover">
+      ${title ? `<h1 class="title">${title}</h1>` : ''}
+      <div class="report-meta">
+        ${author ? `<span>✍ ${author}</span>` : ''}
+        ${course ? `<span>📖 ${course}</span>` : ''}
+        ${date   ? `<span>📅 ${date}</span>` : ''}
+      </div>
+    </div>`;
+  }
+
+  // Strip the first H1 from body since we used it in cover
+  let body = md;
+  if (title) body = body.replace(/^#\s+.+$/m, '').trimStart();
+
+  const html = marked.parse(body);
+
+  paper.innerHTML = cover + html + `
+    <div class="page-footer">
+      <span>${author || ''}</span>
+      <span>${course || ''}</span>
+      <span>${date}</span>
+    </div>`;
+
+  // Render math
+  renderMathInElement(paper, {
+    delimiters: [
+      {left:'$$',right:'$$',display:true},
+      {left:'$',right:'$',display:false},
+      {left:'\\(',right:'\\)',display:false},
+      {left:'\\[',right:'\\]',display:true}
+    ],
+    throwOnError: false
+  });
+
+  // Re-highlight (marked already does it but re-run for safety)
+  paper.querySelectorAll('pre code').forEach(el => hljs.highlightElement(el));
+}
+
+// ── Toolbar helpers ──
+function ins(before, after) {
+  const s = editor.selectionStart, e = editor.selectionEnd;
+  const sel = editor.value.slice(s, e);
+  const rep = before + sel + after;
+  editor.setRangeText(rep, s, e, 'end');
+  editor.dispatchEvent(new Event('input'));
+}
+function insLine(prefix) {
+  const s = editor.selectionStart;
+  const lineStart = editor.value.lastIndexOf('\n', s-1) + 1;
+  editor.setRangeText(prefix, lineStart, lineStart, 'start');
+  editor.dispatchEvent(new Event('input'));
+}
+function insBlock(open, close) {
+  const s = editor.selectionStart, e = editor.selectionEnd;
+  const sel = editor.value.slice(s, e);
+  editor.setRangeText('\n' + open + sel + close + '\n', s, e, 'end');
+  editor.dispatchEvent(new Event('input'));
+}
+
+// ── File upload ──
+function loadFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    editor.value = e.target.result;
+    editor.dispatchEvent(new Event('input'));
+  };
+  reader.readAsText(file);
+}
+
+// ── Export PDF ──
+async function exportPDF() {
+  const btn = document.getElementById('exportBtn');
+  const status = document.getElementById('status');
+  if (!editor.value.trim()) { alert('Nothing to export!'); return; }
+
+  btn.disabled = true;
+  status.textContent = 'Generating PDF…';
+
+  render(); // make sure latest
+
+  const author = document.getElementById('metaAuthor').value || 'report';
+  const course = document.getElementById('metaCourse').value;
+  const filename = [author, course].filter(Boolean).join('_').replace(/\s+/g,'_') + '.pdf';
+
+  // Clone paper for PDF (avoid footer issues)
+  const clone = paper.cloneNode(true);
+  clone.style.width = '794px';
+  clone.style.padding = '64px 72px';
+  clone.style.boxShadow = 'none';
+  clone.style.minHeight = 'auto';
+
+  const opt = {
+    margin: 0,
+    filename: filename || 'report.pdf',
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: {
+      scale: 2,
+      useCORS: true,
+      letterRendering: true,
+      logging: false
+    },
+    jsPDF: { unit: 'px', format: [794, 1123], orientation: 'portrait' },
+    pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+  };
+
+  try {
+    await html2pdf().set(opt).from(clone).save();
+    status.textContent = '✓ Downloaded!';
+    setTimeout(() => status.textContent = 'Ready', 3000);
+  } catch(e) {
+    status.textContent = 'Error — try again';
+    console.error(e);
+  }
+  btn.disabled = false;
+}
+
+// ── Style presets ──
+function applyStyle() {
+  const style = document.getElementById('styleSelect').value;
+  const root = document.documentElement;
+  if (style === 'modern') {
+    root.style.setProperty('--accent', '#1a6fdb');
+    root.style.setProperty('--accent-dim', '#c0d8f8');
+    document.getElementById('hljs-theme').href = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css';
+  } else if (style === 'compact') {
+    root.style.setProperty('--accent', '#2c7a50');
+    root.style.setProperty('--accent-dim', '#c0e8d0');
+  } else {
+    root.style.setProperty('--accent', '#c0392b');
+    root.style.setProperty('--accent-dim', '#e8c5c2');
+  }
+  render();
+}
+
+// ── Live re-render on meta changes ──
+['metaAuthor','metaCourse','metaDate'].forEach(id =>
+  document.getElementById(id).addEventListener('input', render));
+
+// ── Default sample ──
+editor.value = `# Divide and Conquer Algorithms
+
+## Abstract
+
+This report analyzes the **Merge Sort** algorithm, its time complexity, and comparative performance against alternative sorting approaches.
+
+---
+
+## 1. Introduction
+
+Merge Sort is a classic *divide and conquer* algorithm that recursively splits an array into halves, sorts each half, and merges them.
+
+## 2. Algorithm
+
+\`\`\`python
+def merge_sort(arr):
+    if len(arr) <= 1:
+        return arr
+    mid = len(arr) // 2
+    left  = merge_sort(arr[:mid])
+    right = merge_sort(arr[mid:])
+    return merge(left, right)
+
+def merge(left, right):
+    result, i, j = [], 0, 0
+    while i < len(left) and j < len(right):
+        if left[i] <= right[j]:
+            result.append(left[i]); i += 1
+        else:
+            result.append(right[j]); j += 1
+    return result + left[i:] + right[j:]
+\`\`\`
+
+## 3. Complexity Analysis
+
+The recurrence relation for Merge Sort is:
+
+$$T(n) = 2T\\left(\\frac{n}{2}\\right) + O(n)$$
+
+By the **Master Theorem** (Case 2), the solution is:
+
+$$T(n) = O(n \\log n)$$
+
+### Comparison Table
+
+| Algorithm      | Best     | Average    | Worst      | Space     |
+|----------------|----------|------------|------------|-----------|
+| Merge Sort     | Ω(n log n)| Θ(n log n) | O(n log n) | O(n)      |
+| Quick Sort     | Ω(n log n)| Θ(n log n) | O(n²)      | O(log n)  |
+| Heap Sort      | Ω(n log n)| Θ(n log n) | O(n log n) | O(1)      |
+| Insertion Sort | Ω(n)     | Θ(n²)      | O(n²)      | O(1)      |
+
+## 4. Conclusion
+
+Merge Sort guarantees $O(n \\log n)$ performance in all cases, making it preferable when **worst-case performance** is critical, at the cost of $O(n)$ auxiliary space.
+`;
+updateWordCount();
+render();
+</script>
+</body>
+</html>
